@@ -3,15 +3,64 @@ package com.motoradar.indrive
 import android.content.Context
 import android.location.Geocoder
 import android.location.Location
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
 object GeoHelper {
 
     private val cache = ConcurrentHashMap<String, Pair<Double, Double>?>()
+    private val coordRegex = Regex("(-?\\d{1,2}\\.\\d{4,})[,\\s]+(-?\\d{1,3}\\.\\d{4,})")
+    private val urlRegex = Regex("https?://\\S+")
+
+    fun parseCoordinatesFromText(input: String): Pair<Double, Double>? {
+        val direct = coordRegex.find(input)
+        if (direct != null) {
+            val lat = direct.groupValues[1].toDoubleOrNull()
+            val lon = direct.groupValues[2].toDoubleOrNull()
+            if (lat != null && lon != null && lat in -90.0..90.0 && lon in -180.0..180.0) {
+                return Pair(lat, lon)
+            }
+        }
+        val urlMatch = urlRegex.find(input)?.value ?: return null
+        return resolveMapUrlCoordinates(urlMatch)
+    }
+
+    private fun resolveMapUrlCoordinates(rawUrl: String): Pair<Double, Double>? {
+        return try {
+            var currentUrl = rawUrl
+            repeat(4) {
+                val conn = URL(currentUrl).openConnection() as HttpURLConnection
+                conn.instanceFollowRedirects = false
+                conn.connectTimeout = 4000
+                conn.readTimeout = 4000
+                val code = conn.responseCode
+                val loc = conn.getHeaderField("Location")
+                conn.disconnect()
+                if (loc != null) {
+                    val found = coordRegex.find(loc)
+                    if (found != null) {
+                        val lat = found.groupValues[1].toDoubleOrNull()
+                        val lon = found.groupValues[2].toDoubleOrNull()
+                        if (lat != null && lon != null) return Pair(lat, lon)
+                    }
+                    currentUrl = loc
+                } else {
+                    return null
+                }
+                if (code !in 300..399) return null
+            }
+            null
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     @Suppress("DEPRECATION")
     fun geocodeAddress(context: Context, rawAddress: String, cityContext: String): Pair<Double, Double>? {
+        parseCoordinatesFromText(rawAddress)?.let { return it }
+
         val query = if (cityContext.isNotBlank() && !rawAddress.contains(cityContext, ignoreCase = true)) {
             "$rawAddress, $cityContext"
         } else {

@@ -1,6 +1,7 @@
 package com.motoradar.indrive
 
 import android.content.Context
+import java.io.Serializable
 import kotlin.math.roundToInt
 
 data class RideEvaluation(
@@ -9,18 +10,52 @@ data class RideEvaluation(
     val tripKm: Double,
     val totalKm: Double,
     val pricePerKm: Int,
-    val meetsMinPrice: Boolean,
-    val matchedHill: String?,
-    val targetMatchLabel: String?
-)
+    val targetMatchLabel: String?,
+    val shortDestination: String
+) : Serializable
 
 object RideAnalyzer {
 
-    private val fareRegex = Regex("""(?:\$|COP\s*)?(\d{1,3}(?:[.,]\d{3})+|\d{4,6})""", RegexOption.IGNORE_CASE)
-    private val kmRegex = Regex("""(\d+(?:[.,]\d+)?)\s*km\b""", RegexOption.IGNORE_CASE)
-    private val metersRegex = Regex("""(\d+(?:[.,]\d+)?)\s*m\b""", RegexOption.IGNORE_CASE)
+    private val fareRegex = Regex("(?:\\$|COP\\s*)?(\\d{1,3}(?:[.,]\\d{3})+|\\d{4,6})", RegexOption.IGNORE_CASE)
+    private val kmRegex = Regex("(\\d+(?:[.,]\\d+)?)\\s*km\\b", RegexOption.IGNORE_CASE)
+    private val metersRegex = Regex("(\\d+(?:[.,]\\d+)?)\\s*m\\b", RegexOption.IGNORE_CASE)
 
-    fun analyzeScreenTexts(context: Context, texts: List<String>, config: ConfigManager): RideEvaluation? {
+    fun hasFareAndDistance(texts: List<String>): Boolean {
+        return extractFare(texts) != null && extractDistancesKm(texts).isNotEmpty()
+    }
+
+    /**
+     * Fallback: if the accessibility tree is flat, split a linear list of screen texts
+     * into individual ride groups whenever a new fare appears after a completed ride.
+     */
+    fun splitFlatTextsIntoRideGroups(allTexts: List<String>): List<List<String>> {
+        val groups = mutableListOf<List<String>>()
+        var current = mutableListOf<String>()
+        var hasFare = false
+        var hasDist = false
+
+        for (item in allTexts) {
+            val isFare = extractFare(listOf(item)) != null
+            val isDist = extractDistancesKm(listOf(item)).isNotEmpty()
+
+            if (isFare && hasFare && hasDist) {
+                groups.add(current)
+                current = mutableListOf()
+                hasFare = false
+                hasDist = false
+            }
+
+            current.add(item)
+            if (isFare) hasFare = true
+            if (isDist) hasDist = true
+        }
+        if (hasFare && hasDist && current.isNotEmpty()) {
+            groups.add(current)
+        }
+        return groups
+    }
+
+    fun analyzeCardTexts(context: Context, texts: List<String>, config: ConfigManager): RideEvaluation? {
         val joined = texts.joinToString(" | ")
         if (joined.isBlank()) return null
 
@@ -38,29 +73,28 @@ object RideAnalyzer {
             tripKm = distancesKm[0]
         }
 
-        val effectiveKm = if (config.includePickupDistance) {
-            (pickupKm + tripKm).coerceAtLeast(0.1)
-        } else {
-            tripKm.coerceAtLeast(0.1)
-        }
-
-        val pricePerKm = (fare / effectiveKm).roundToInt()
-        val meetsMin = config.minPricePerKm <= 0 || pricePerKm >= config.minPricePerKm
+        val totalKm = (pickupKm + tripKm).coerceAtLeast(0.1)
+        val pricePerKm = (fare / totalKm).roundToInt()
         val normalizedFull = ConfigManager.normalize(joined)
 
-        val matchedHill = config.getHillKeywords().firstOrNull { normalizedFull.contains(it) }
-
         val targetMatchLabel = evaluateTargetProximity(context, texts, normalizedFull, config)
+
+        val candidateAddresses = texts.filter {
+            it.length >= 5 &&
+                !it.contains("km", ignoreCase = true) &&
+                !it.trim().startsWith("$") &&
+                !it.all { ch -> ch.isDigit() || ch == '.' || ch == ',' }
+        }
+        val shortDest = candidateAddresses.lastOrNull()?.take(28) ?: ""
 
         return RideEvaluation(
             fareCop = fare,
             pickupKm = pickupKm,
             tripKm = tripKm,
-            totalKm = effectiveKm,
+            totalKm = totalKm,
             pricePerKm = pricePerKm,
-            meetsMinPrice = meetsMin,
-            matchedHill = matchedHill,
-            targetMatchLabel = targetMatchLabel
+            targetMatchLabel = targetMatchLabel,
+            shortDestination = shortDest
         )
     }
 
@@ -70,11 +104,13 @@ object RideAnalyzer {
         normalizedFull: String,
         config: ConfigManager
     ): String? {
-        if (!config.destinationFilterEnabled || config.targetPlace.isBlank()) return null
+        if (!config.destinationFilterEnabled) return null
 
-        val normalizedTarget = ConfigManager.normalize(config.targetPlace)
-        if (normalizedFull.contains(normalizedTarget)) {
-            return "★ COINCIDE CON: ${config.targetPlace.uppercase()}"
+        if (config.targetPlace.isNotBlank()) {
+            val normalizedTarget = ConfigManager.normalize(config.targetPlace)
+            if (normalizedTarget.length >= 4 && normalizedFull.contains(normalizedTarget)) {
+                return "★ COINCIDE: ${config.targetPlace.uppercase()}"
+            }
         }
 
         if (!config.hasTargetCoordinates()) return null
@@ -90,7 +126,8 @@ object RideAnalyzer {
             val coords = GeoHelper.geocodeAddress(context, addr, config.cityContext) ?: continue
             val distKm = GeoHelper.distanceKm(coords.first, coords.second, config.targetLat, config.targetLon)
             if (distKm <= config.targetRadiusKm) {
-                return String.format("★ A %.1f KM DE %s", distKm, config.targetPlace.uppercase())
+                val label = config.targetPlace.ifBlank { "TU PUNTO" }.uppercase()
+                return String.format("★ A %.1f KM DE %s", distKm, label)
             }
         }
         return null

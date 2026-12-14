@@ -10,7 +10,7 @@ class InDriveAccessibilityService : AccessibilityService() {
 
     private lateinit var config: ConfigManager
     private val executor = Executors.newSingleThreadExecutor()
-    private var lastSentKey: String = ""
+    private var lastSentSignature: String = ""
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -21,28 +21,73 @@ class InDriveAccessibilityService : AccessibilityService() {
         if (event == null) return
         val root = rootInActiveWindow ?: return
 
-        val texts = mutableListOf<String>()
-        collectText(root, texts)
-        if (texts.isEmpty()) return
+        val cardTextGroups = mutableListOf<List<String>>()
+        extractRideCards(root, cardTextGroups)
+
+        if (cardTextGroups.size <= 1) {
+            val allTexts = mutableListOf<String>()
+            collectText(root, allTexts)
+            if (allTexts.isNotEmpty()) {
+                val flatGroups = RideAnalyzer.splitFlatTextsIntoRideGroups(allTexts)
+                if (flatGroups.size > cardTextGroups.size) {
+                    cardTextGroups.clear()
+                    cardTextGroups.addAll(flatGroups)
+                } else if (cardTextGroups.isEmpty()) {
+                    cardTextGroups.add(allTexts)
+                }
+            }
+        }
+
+        if (cardTextGroups.isEmpty()) return
 
         executor.execute {
-            val evaluation = RideAnalyzer.analyzeScreenTexts(this, texts, config) ?: return@execute
-            val key = "${evaluation.fareCop}-${evaluation.totalKm}-${evaluation.matchedHill}-${evaluation.targetMatchLabel}"
-            if (key == lastSentKey) return@execute
-            lastSentKey = key
+            val evaluations = ArrayList<RideEvaluation>()
+            val seen = HashSet<String>()
 
-            val intent = Intent(OverlayService.ACTION_RIDE_UPDATE).apply {
+            for (group in cardTextGroups) {
+                val eval = RideAnalyzer.analyzeCardTexts(this, group, config) ?: continue
+                val dedupKey = "${eval.fareCop}-${eval.totalKm}-${eval.shortDestination}"
+                if (seen.add(dedupKey)) {
+                    evaluations.add(eval)
+                }
+            }
+
+            if (evaluations.isEmpty()) return@execute
+
+            val signature = evaluations.joinToString("|") {
+                "${it.fareCop}-${it.totalKm}-${it.targetMatchLabel}"
+            }
+            if (signature == lastSentSignature) return@execute
+            lastSentSignature = signature
+
+            val intent = Intent(OverlayService.ACTION_RIDES_UPDATE).apply {
                 setPackage(packageName)
-                putExtra("fare", evaluation.fareCop)
-                putExtra("pickupKm", evaluation.pickupKm)
-                putExtra("tripKm", evaluation.tripKm)
-                putExtra("totalKm", evaluation.totalKm)
-                putExtra("pricePerKm", evaluation.pricePerKm)
-                putExtra("meetsMin", evaluation.meetsMinPrice)
-                putExtra("hill", evaluation.matchedHill)
-                putExtra("targetLabel", evaluation.targetMatchLabel)
+                putExtra("rides", evaluations)
             }
             sendBroadcast(intent)
+        }
+    }
+
+    private fun extractRideCards(node: AccessibilityNodeInfo?, outCards: MutableList<List<String>>) {
+        if (node == null) return
+
+        val myTexts = mutableListOf<String>()
+        collectText(node, myTexts)
+        if (!RideAnalyzer.hasFareAndDistance(myTexts)) return
+
+        var childHasRide = false
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            val childTexts = mutableListOf<String>()
+            collectText(child, childTexts)
+            if (RideAnalyzer.hasFareAndDistance(childTexts)) {
+                childHasRide = true
+                extractRideCards(child, outCards)
+            }
+        }
+
+        if (!childHasRide) {
+            outCards.add(myTexts)
         }
     }
 

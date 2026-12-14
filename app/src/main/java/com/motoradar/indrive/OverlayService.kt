@@ -12,9 +12,6 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.IBinder
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.os.VibratorManager
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.MotionEvent
@@ -31,34 +28,24 @@ class OverlayService : Service() {
     private lateinit var windowManager: WindowManager
     private lateinit var overlayView: View
     private lateinit var params: WindowManager.LayoutParams
-    private lateinit var config: ConfigManager
 
     private val copFormat: NumberFormat = NumberFormat.getIntegerInstance(Locale("es", "CO"))
-    private var lastVibratedSignature: String = ""
 
     private val rideUpdateReceiver = object : BroadcastReceiver() {
+        @Suppress("UNCHECKED_CAST", "DEPRECATION")
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action != ACTION_RIDE_UPDATE) return
-            val fare = intent.getIntExtra("fare", 0)
-            val pickupKm = intent.getDoubleExtra("pickupKm", 0.0)
-            val tripKm = intent.getDoubleExtra("tripKm", 0.0)
-            val totalKm = intent.getDoubleExtra("totalKm", 0.0)
-            val pricePerKm = intent.getIntExtra("pricePerKm", 0)
-            val meetsMin = intent.getBooleanExtra("meetsMin", false)
-            val hill = intent.getStringExtra("hill")
-            val targetLabel = intent.getStringExtra("targetLabel")
-
-            updateCard(fare, pickupKm, tripKm, totalKm, pricePerKm, meetsMin, hill, targetLabel)
+            if (intent?.action != ACTION_RIDES_UPDATE) return
+            val rides = intent.getSerializableExtra("rides") as? ArrayList<RideEvaluation> ?: return
+            updateCards(rides)
         }
     }
 
     override fun onCreate() {
         super.onCreate()
-        config = ConfigManager(this)
         startForegroundNotification()
         setupOverlay()
 
-        val filter = IntentFilter(ACTION_RIDE_UPDATE)
+        val filter = IntentFilter(ACTION_RIDES_UPDATE)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(rideUpdateReceiver, filter, RECEIVER_NOT_EXPORTED)
         } else {
@@ -80,7 +67,7 @@ class OverlayService : Service() {
         }
         val notification: Notification = NotificationCompat.Builder(this, channelId)
             .setContentTitle("MotoRadar activo")
-            .setContentText("Calculando $/km encima de inDrive")
+            .setContentText("Mostrando $/km de todos los viajes en inDrive")
             .setSmallIcon(android.R.drawable.ic_menu_compass)
             .build()
         startForeground(101, notification)
@@ -105,8 +92,8 @@ class OverlayService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = 40
-            y = 180
+            x = 24
+            y = 140
         }
 
         overlayView.findViewById<TextView>(R.id.tvCloseOverlay).setOnClickListener {
@@ -143,83 +130,42 @@ class OverlayService : Service() {
         }
     }
 
-    private fun updateCard(
-        fare: Int,
-        pickupKm: Double,
-        tripKm: Double,
-        totalKm: Double,
-        pricePerKm: Int,
-        meetsMin: Boolean,
-        hill: String?,
-        targetLabel: String?
-    ) {
-        val root = overlayView.findViewById<LinearLayout>(R.id.overlayRoot)
-        val tvPrice = overlayView.findViewById<TextView>(R.id.tvPricePerKm)
-        val tvBreakdown = overlayView.findViewById<TextView>(R.id.tvBreakdown)
-        val tvHill = overlayView.findViewById<TextView>(R.id.tvHillWarning)
-        val tvTarget = overlayView.findViewById<TextView>(R.id.tvTargetMatch)
+    private fun updateCards(rides: List<RideEvaluation>) {
+        val header = overlayView.findViewById<TextView>(R.id.tvOverlayHeader)
+        val container = overlayView.findViewById<LinearLayout>(R.id.ridesContainer)
+        container.removeAllViews()
 
-        if (config.filterOnlyAboveMin && !meetsMin) {
-            root.setBackgroundColor(Color.parseColor("#CC7F1D1D"))
-            tvPrice.text = "✕ $${copFormat.format(pricePerKm)} / km (Bajo)"
-            tvBreakdown.text = "Mínimo: $${copFormat.format(config.minPricePerKm)}/km"
-            tvHill.visibility = View.GONE
-            tvTarget.visibility = View.GONE
-            return
-        }
+        header.text = "MotoRadar • ${rides.size} viaje(s) en pantalla"
 
-        val bgColor = when {
-            hill != null -> "#E67F1D1D"
-            meetsMin -> "#E6065F46"
-            else -> "#E692400E"
-        }
-        root.setBackgroundColor(Color.parseColor(bgColor))
+        val inflater = LayoutInflater.from(this)
+        rides.take(8).forEachIndexed { index, ride ->
+            val row = inflater.inflate(R.layout.overlay_ride_row, container, false)
+            val rowRoot = row.findViewById<LinearLayout>(R.id.rowRoot)
+            val tvTitle = row.findViewById<TextView>(R.id.tvRowTitle)
+            val tvMeta = row.findViewById<TextView>(R.id.tvRowMeta)
+            val tvAlert = row.findViewById<TextView>(R.id.tvRowAlert)
 
-        val badge = if (meetsMin) "✓" else "!"
-        tvPrice.text = "$badge $${copFormat.format(pricePerKm)} / km"
+            val bg = if (ride.targetMatchLabel != null) "#CC1D4ED8" else "#CC1F2937"
+            rowRoot.setBackgroundColor(Color.parseColor(bg))
 
-        val distText = if (pickupKm > 0.0) {
-            String.format(Locale.US, "Rec %.1f + Viaje %.1f = %.1f km", pickupKm, tripKm, totalKm)
-        } else {
-            String.format(Locale.US, "Total: %.1f km", totalKm)
-        }
-        tvBreakdown.text = "$${copFormat.format(fare)} • $distText"
+            tvTitle.text = "${index + 1}) $${copFormat.format(ride.pricePerKm)}/km • $${copFormat.format(ride.fareCop)}"
 
-        if (hill != null) {
-            tvHill.visibility = View.VISIBLE
-            tvHill.text = "✕ SUBIDA / LOMA: ${hill.uppercase()}"
-        } else {
-            tvHill.visibility = View.GONE
-        }
+            val distStr = if (ride.pickupKm > 0.0) {
+                String.format(Locale.US, "Rec %.1f+%.1f=%.1fkm", ride.pickupKm, ride.tripKm, ride.totalKm)
+            } else {
+                String.format(Locale.US, "%.1fkm", ride.totalKm)
+            }
+            val destStr = if (ride.shortDestination.isNotBlank()) " • ${ride.shortDestination}" else ""
+            tvMeta.text = "$distStr$destStr"
 
-        if (targetLabel != null) {
-            tvTarget.visibility = View.VISIBLE
-            tvTarget.text = targetLabel
-        } else {
-            tvTarget.visibility = View.GONE
-        }
+            if (ride.targetMatchLabel != null) {
+                tvAlert.visibility = View.VISIBLE
+                tvAlert.text = ride.targetMatchLabel
+            } else {
+                tvAlert.visibility = View.GONE
+            }
 
-        val isIdeal = meetsMin && hill == null && (!config.destinationFilterEnabled || targetLabel != null)
-        val signature = "$fare-$totalKm"
-        if (isIdeal && config.vibrateOnIdeal && signature != lastVibratedSignature) {
-            lastVibratedSignature = signature
-            vibrateBrief()
-        }
-    }
-
-    private fun vibrateBrief() {
-        val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val vm = getSystemService(VibratorManager::class.java)
-            vm.defaultVibrator
-        } else {
-            @Suppress("DEPRECATION")
-            getSystemService(VIBRATOR_SERVICE) as Vibrator
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            vibrator.vibrate(VibrationEffect.createOneShot(180, VibrationEffect.DEFAULT_AMPLITUDE))
-        } else {
-            @Suppress("DEPRECATION")
-            vibrator.vibrate(180)
+            container.addView(row)
         }
     }
 
@@ -234,6 +180,6 @@ class OverlayService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
-        const val ACTION_RIDE_UPDATE = "com.motoradar.indrive.RIDE_UPDATE"
+        const val ACTION_RIDES_UPDATE = "com.motoradar.indrive.RIDES_UPDATE"
     }
 }

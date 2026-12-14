@@ -4,9 +4,10 @@
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
     android:background="#E6111827"
-    android:minWidth="215dp"
+    android:minWidth="250dp"
+    android:maxWidth="320dp"
     android:orientation="vertical"
-    android:padding="10dp">
+    android:padding="8dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -15,60 +16,37 @@
         android:orientation="horizontal">
 
         <TextView
-            android:id="@+id/tvPricePerKm"
+            android:id="@+id/tvOverlayHeader"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="Esperando viaje..."
-            android:textColor="#FFFFFF"
-            android:textSize="18sp"
+            android:text="MotoRadar • Esperando viajes..."
+            android:textColor="#F9FAFB"
+            android:textSize="12sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/tvCloseOverlay"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:paddingStart="8dp"
+            android:paddingStart="10dp"
             android:paddingEnd="4dp"
             android:text="✕"
             android:textColor="#9CA3AF"
-            android:textSize="16sp"
+            android:textSize="15sp"
             android:textStyle="bold" />
     </LinearLayout>
 
-    <TextView
-        android:id="@+id/tvBreakdown"
+    <ScrollView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
-        android:text="Abre inDrive para leer ofertas"
-        android:textColor="#D1D5DB"
-        android:textSize="12sp" />
+        android:layout_marginTop="4dp">
 
-    <TextView
-        android:id="@+id/tvHillWarning"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:background="#DC2626"
-        android:padding="4dp"
-        android:text="✕ LOMA / SUBIDA"
-        android:textColor="#FFFFFF"
-        android:textSize="12sp"
-        android:textStyle="bold"
-        android:visibility="gone" />
-
-    <TextView
-        android:id="@+id/tvTargetMatch"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:background="#2563EB"
-        android:padding="4dp"
-        android:text="★ CERCA DE TU DESTINO"
-        android:textColor="#FFFFFF"
-        android:textSize="12sp"
-        android:textStyle="bold"
-        android:visibility="gone" />
+        <LinearLayout
+            android:id="@+id/ridesContainer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+    </ScrollView>
 
 </LinearLayout>
