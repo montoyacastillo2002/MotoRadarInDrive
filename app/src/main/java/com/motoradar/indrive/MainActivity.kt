@@ -121,10 +121,10 @@ class MainActivity : AppCompatActivity() {
                 val sample1 = listOf("$6.000", "1.2 km", "3.8 km", config.targetPlace.ifBlank { "Destino cercano" })
                 val sample2 = listOf("$9.500", "0.8 km", "4.2 km", "Otro sector")
                 val sample3 = listOf("$5.000", "1.5 km", "3.5 km", "Zona ejemplo")
-                val sample4 = listOf("$11.000", "1.0 km", "4.5 km", "Centro")
+                val ys = listOf(420, 680, 940)
                 val evals = ArrayList<RideEvaluation>()
-                listOf(sample1, sample2, sample3, sample4).forEach { s ->
-                    RideAnalyzer.analyzeCardTexts(this, s, config)?.let { evals.add(it) }
+                listOf(sample1, sample2, sample3).forEachIndexed { idx, s ->
+                    RideAnalyzer.analyzeCardTexts(this, s, ys[idx], config)?.let { evals.add(it) }
                 }
                 val intent = Intent(OverlayService.ACTION_RIDES_UPDATE).apply {
                     setPackage(packageName)
@@ -132,7 +132,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 sendBroadcast(intent)
             }
-            Toast.makeText(this, "Lista de prueba enviada a la burbuja", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Prueba enviada a la burbuja", Toast.LENGTH_SHORT).show()
         }
 
         findViewById<Button>(R.id.btnSaveSettings).setOnClickListener {

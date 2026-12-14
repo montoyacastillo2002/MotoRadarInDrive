@@ -23,7 +23,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:layout_marginBottom="16dp"
-            android:text="Muestra en tiempo real el precio por km de todos los viajes visibles en inDrive."
+            android:text="Muestra en tiempo real el precio/km (máx. 3 viajes) y señala con una flecha los que van hacia tu destino."
             android:textColor="#4B5563"
             android:textSize="14sp" />
 
@@ -114,7 +114,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
-                android:text="Probar lista de viajes en burbuja" />
+                android:text="Probar burbuja y flecha en pantalla" />
         </LinearLayout>
 
         <!-- 3. Modo Voy hacia... -->
@@ -140,7 +140,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
-                android:text="Resaltar viajes cercanos a mi destino" />
+                android:text="Señalar con flecha solo viajes cerca a mi destino" />
 
             <LinearLayout
                 android:layout_width="match_parent"

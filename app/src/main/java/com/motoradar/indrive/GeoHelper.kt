@@ -7,6 +7,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.abs
 
 object GeoHelper {
 
@@ -19,7 +20,9 @@ object GeoHelper {
         if (direct != null) {
             val lat = direct.groupValues[1].toDoubleOrNull()
             val lon = direct.groupValues[2].toDoubleOrNull()
-            if (lat != null && lon != null && lat in -90.0..90.0 && lon in -180.0..180.0) {
+            if (lat != null && lon != null && abs(lat) > 0.01 && abs(lon) > 0.01 &&
+                lat in -90.0..90.0 && lon in -180.0..180.0
+            ) {
                 return Pair(lat, lon)
             }
         }
@@ -43,7 +46,9 @@ object GeoHelper {
                     if (found != null) {
                         val lat = found.groupValues[1].toDoubleOrNull()
                         val lon = found.groupValues[2].toDoubleOrNull()
-                        if (lat != null && lon != null) return Pair(lat, lon)
+                        if (lat != null && lon != null && abs(lat) > 0.01 && abs(lon) > 0.01) {
+                            return Pair(lat, lon)
+                        }
                     }
                     currentUrl = loc
                 } else {
@@ -61,20 +66,27 @@ object GeoHelper {
     fun geocodeAddress(context: Context, rawAddress: String, cityContext: String): Pair<Double, Double>? {
         parseCoordinatesFromText(rawAddress)?.let { return it }
 
-        val query = if (cityContext.isNotBlank() && !rawAddress.contains(cityContext, ignoreCase = true)) {
-            "$rawAddress, $cityContext"
-        } else {
-            rawAddress
-        }.trim()
+        val cleaned = rawAddress.trim()
+        if (cleaned.length < 6) return null
 
-        if (query.isBlank()) return null
+        val query = if (cityContext.isNotBlank() && !cleaned.contains(cityContext, ignoreCase = true)) {
+            "$cleaned, $cityContext"
+        } else {
+            cleaned
+        }
+
         if (cache.containsKey(query)) return cache[query]
 
         return try {
             val geocoder = Geocoder(context, Locale("es", "CO"))
             val results = geocoder.getFromLocationName(query, 1)
             val coords = if (!results.isNullOrEmpty()) {
-                Pair(results[0].latitude, results[0].longitude)
+                val r = results[0]
+                if (abs(r.latitude) > 0.01 && abs(r.longitude) > 0.01) {
+                    Pair(r.latitude, r.longitude)
+                } else {
+                    null
+                }
             } else {
                 null
             }

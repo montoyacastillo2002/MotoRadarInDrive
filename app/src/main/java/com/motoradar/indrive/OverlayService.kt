@@ -8,7 +8,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.graphics.Color
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.IBinder
@@ -28,6 +27,7 @@ class OverlayService : Service() {
     private lateinit var windowManager: WindowManager
     private lateinit var overlayView: View
     private lateinit var params: WindowManager.LayoutParams
+    private val pointerViews = mutableListOf<View>()
 
     private val copFormat: NumberFormat = NumberFormat.getIntegerInstance(Locale("es", "CO"))
 
@@ -67,7 +67,7 @@ class OverlayService : Service() {
         }
         val notification: Notification = NotificationCompat.Builder(this, channelId)
             .setContentTitle("MotoRadar activo")
-            .setContentText("Mostrando $/km de todos los viajes en inDrive")
+            .setContentText("Calculando $/km en inDrive")
             .setSmallIcon(android.R.drawable.ic_menu_compass)
             .build()
         startForeground(101, notification)
@@ -92,8 +92,8 @@ class OverlayService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = 24
-            y = 140
+            x = 16
+            y = 110
         }
 
         overlayView.findViewById<TextView>(R.id.tvCloseOverlay).setOnClickListener {
@@ -134,43 +134,72 @@ class OverlayService : Service() {
         val header = overlayView.findViewById<TextView>(R.id.tvOverlayHeader)
         val container = overlayView.findViewById<LinearLayout>(R.id.ridesContainer)
         container.removeAllViews()
+        clearPointers()
 
-        header.text = "MotoRadar • ${rides.size} viaje(s) en pantalla"
+        val topRides = rides.take(3)
+        header.text = "$/km (${topRides.size})"
 
         val inflater = LayoutInflater.from(this)
-        rides.take(8).forEachIndexed { index, ride ->
+        topRides.forEachIndexed { index, ride ->
             val row = inflater.inflate(R.layout.overlay_ride_row, container, false)
-            val rowRoot = row.findViewById<LinearLayout>(R.id.rowRoot)
             val tvTitle = row.findViewById<TextView>(R.id.tvRowTitle)
-            val tvMeta = row.findViewById<TextView>(R.id.tvRowMeta)
-            val tvAlert = row.findViewById<TextView>(R.id.tvRowAlert)
-
-            val bg = if (ride.targetMatchLabel != null) "#CC1D4ED8" else "#CC1F2937"
-            rowRoot.setBackgroundColor(Color.parseColor(bg))
-
-            tvTitle.text = "${index + 1}) $${copFormat.format(ride.pricePerKm)}/km • $${copFormat.format(ride.fareCop)}"
-
-            val distStr = if (ride.pickupKm > 0.0) {
-                String.format(Locale.US, "Rec %.1f+%.1f=%.1fkm", ride.pickupKm, ride.tripKm, ride.totalKm)
-            } else {
-                String.format(Locale.US, "%.1fkm", ride.totalKm)
-            }
-            val destStr = if (ride.shortDestination.isNotBlank()) " • ${ride.shortDestination}" else ""
-            tvMeta.text = "$distStr$destStr"
-
-            if (ride.targetMatchLabel != null) {
-                tvAlert.visibility = View.VISIBLE
-                tvAlert.text = ride.targetMatchLabel
-            } else {
-                tvAlert.visibility = View.GONE
-            }
-
+            tvTitle.text = String.format(
+                Locale.US,
+                "%d) $%s/km • %.1fkm",
+                index + 1,
+                copFormat.format(ride.pricePerKm),
+                ride.totalKm
+            )
             container.addView(row)
+
+            if (ride.targetPointerText != null && ride.screenCenterY > 0) {
+                showPointerAtY(ride.targetPointerText, ride.screenCenterY)
+            }
         }
+    }
+
+    private fun showPointerAtY(text: String, centerY: Int) {
+        val pointer = LayoutInflater.from(this).inflate(R.layout.overlay_pointer, null)
+        pointer.findViewById<TextView>(R.id.tvPointerText).text = text
+
+        val overlayType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        } else {
+            @Suppress("DEPRECATION")
+            WindowManager.LayoutParams.TYPE_PHONE
+        }
+
+        val pParams = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            overlayType,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = 12
+            y = (centerY - 24).coerceAtLeast(60)
+        }
+
+        windowManager.addView(pointer, pParams)
+        pointerViews.add(pointer)
+    }
+
+    private fun clearPointers() {
+        pointerViews.forEach { view ->
+            try {
+                windowManager.removeView(view)
+            } catch (_: Exception) {
+            }
+        }
+        pointerViews.clear()
     }
 
     override fun onDestroy() {
         super.onDestroy()
+        clearPointers()
         unregisterReceiver(rideUpdateReceiver)
         if (::overlayView.isInitialized) {
             windowManager.removeView(overlayView)

@@ -3,11 +3,11 @@
     android:id="@+id/overlayRoot"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
-    android:background="#E6111827"
-    android:minWidth="250dp"
-    android:maxWidth="320dp"
+    android:background="#D9111827"
+    android:minWidth="148dp"
+    android:maxWidth="188dp"
     android:orientation="vertical"
-    android:padding="8dp">
+    android:padding="5dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -20,33 +20,28 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="MotoRadar • Esperando viajes..."
-            android:textColor="#F9FAFB"
-            android:textSize="12sp"
+            android:text="$/km en vivo"
+            android:textColor="#D1D5DB"
+            android:textSize="10sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/tvCloseOverlay"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:paddingStart="10dp"
-            android:paddingEnd="4dp"
+            android:paddingStart="6dp"
+            android:paddingEnd="2dp"
             android:text="✕"
             android:textColor="#9CA3AF"
-            android:textSize="15sp"
+            android:textSize="12sp"
             android:textStyle="bold" />
     </LinearLayout>
 
-    <ScrollView
+    <LinearLayout
+        android:id="@+id/ridesContainer"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="4dp">
-
-        <LinearLayout
-            android:id="@+id/ridesContainer"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical" />
-    </ScrollView>
+        android:layout_marginTop="2dp"
+        android:orientation="vertical" />
 
 </LinearLayout>

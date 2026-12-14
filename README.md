@@ -1,4 +1,4 @@
-# MotoRadar inDrive (v1.4)
+# MotoRadar inDrive (v1.5)
 
-- **Cálculo en tiempo real de TODOS los viajes visibles en pantalla:** Muestra cada viaje disponible en la pantalla de inDrive con su precio por kilómetro (`$/km`), tarifa y desglose de distancia (recogida + viaje).
-- **Modo "Voy hacia..." con mapa exacto, Google Maps y Waze:** Elige un punto exacto en el mapa o comparte una ubicación desde Google Maps / Waze para resaltar viajes que vayan cerca de tu destino.
+- **Cuadro compacto (máximo 3 viajes):** Ocupa un espacio mínimo en pantalla mostrando `1) $1.200/km • 5.0km`.
+- **Flecha directa fuera del cuadro (`➜ X.X km`):** Cuando "Voy hacia..." está encendido, coloca una flecha flotante directamente sobre el viaje de inDrive que va cerca de tu destino, sin marcar falsos `0 km`.

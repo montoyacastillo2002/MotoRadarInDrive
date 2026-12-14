@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:background="#E62563EB"
+    android:paddingHorizontal="7dp"
+    android:paddingVertical="3dp">
+
+    <TextView
+        android:id="@+id/tvPointerText"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="➜ CERCA"
+        android:textColor="#FFFFFF"
+        android:textSize="11sp"
+        android:textStyle="bold" />
+
+</LinearLayout>

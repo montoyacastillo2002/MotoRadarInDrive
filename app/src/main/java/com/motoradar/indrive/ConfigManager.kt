@@ -2,6 +2,7 @@ package com.motoradar.indrive
 
 import android.content.Context
 import java.text.Normalizer
+import kotlin.math.abs
 
 class ConfigManager(context: Context) {
 
@@ -31,7 +32,7 @@ class ConfigManager(context: Context) {
         get() = java.lang.Double.longBitsToDouble(prefs.getLong("target_lon", java.lang.Double.doubleToRawLongBits(0.0)))
         set(value) = prefs.edit().putLong("target_lon", java.lang.Double.doubleToRawLongBits(value)).apply()
 
-    fun hasTargetCoordinates(): Boolean = targetLat != 0.0 || targetLon != 0.0
+    fun hasTargetCoordinates(): Boolean = abs(targetLat) > 0.01 && abs(targetLon) > 0.01
 
     companion object {
         fun normalize(text: String): String {
